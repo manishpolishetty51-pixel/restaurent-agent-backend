@@ -26,6 +26,9 @@ async def interpret_answer(
 ) -> dict:
     """Ask Jev which choice of `question` the user's answer selects."""
     criteria = {c["key"]: c["description"] for c in question["choices"]}
+    # Extra things the user may ask at any point (specialities, specific dishes).
+    for intent in question.get("intents", []):
+        criteria[intent["key"]] = intent["description"]
     criteria["other"] = (
         "Anything else: a new question, or something that is not one of the choices"
     )
