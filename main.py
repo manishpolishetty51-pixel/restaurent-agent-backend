@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 import os
@@ -50,7 +51,9 @@ class ChatResponse(BaseModel):
 @traceable(name="Jev Agent Turn", run_type="chain")
 async def run_turn(req: ChatRequest) -> ChatResponse:
     history = [m.model_dump() for m in req.history]
-    state = req.state or dict(flow.START)
+    # Retries the MCP server if it was unreachable; off the event loop as waking it is slow.
+    await asyncio.to_thread(flow.connect)
+    state = flow.current_state(req.state)
 
     # Jev reads the user's answer to the question it asked last turn.
     asked = flow.question_for(state)
@@ -73,7 +76,16 @@ async def run_turn(req: ChatRequest) -> ChatResponse:
         choice = flow.match_label(asked, req.message)
 
     # The decision drives the tools and the reply; no other model is involved.
-    advance = flow.step(state, choice)
+    try:
+        advance = flow.step(state, choice)
+    except Exception:
+        logger.exception("Tool call failed")
+        advance = {
+            "state": state,
+            "tools": [],
+            "reply": "Sorry, I couldn't reach the restaurant service. Please try again in a minute.",
+            "notice": None,
+        }
 
     new_state = advance["state"]
     next_question = flow.question_for(new_state)

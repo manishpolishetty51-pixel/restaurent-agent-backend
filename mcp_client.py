@@ -1,7 +1,7 @@
 """Fetches information from the MCP server named in MCP_SERVER_URL.
 
-With no URL set, or if the server can't be reached at startup, TOOLS is empty
-and the app runs with its local tool only.
+While no URL is set or the server can't be reached, TOOLS is empty and the app
+runs with its local tool only. refresh() tries again.
 """
 
 import asyncio
@@ -15,7 +15,7 @@ from mcp import Client
 logger = logging.getLogger(__name__)
 
 URL = os.getenv("MCP_SERVER_URL", "").strip()
-TIMEOUT = 30  # seconds
+TIMEOUT = 90  # seconds; a sleeping free-tier server takes about a minute to wake
 
 _loop = asyncio.new_event_loop()
 threading.Thread(target=_loop.run_forever, name="mcp-client", daemon=True).start()
@@ -41,7 +41,16 @@ def _list_tools() -> set[str]:
         return set()
 
 
-TOOLS = _list_tools()
+TOOLS: set[str] = set()
+
+
+def refresh() -> None:
+    """Ask the server for its tools, unless we already have them."""
+    if not TOOLS:
+        TOOLS.update(_list_tools())
+
+
+refresh()
 
 
 def call_tool(name: str, arguments: dict):
