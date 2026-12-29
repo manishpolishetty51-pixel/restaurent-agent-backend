@@ -15,6 +15,7 @@ from langsmith import traceable
 from pydantic import BaseModel, Field
 
 import flow
+import mcp_client
 from evaluation import evaluate_agent
 from jev_decision import safe_interpret_answer
 
@@ -173,4 +174,10 @@ async def evaluate(judge: bool = True, scenario: list[str] | None = None):
 
 @app.get("/health")
 async def health():
-    return {"status": "ok"}
+    # Shows whether the MCP server is connected, without revealing its address.
+    await asyncio.to_thread(flow.connect)
+    return {
+        "status": "ok",
+        "mcp_url_set": bool(mcp_client.URL),
+        "mcp_tools": sorted(mcp_client.TOOLS),
+    }

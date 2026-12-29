@@ -138,10 +138,11 @@ def _question_for_state(state: dict) -> dict:
                 [_choice(n, n, f"The restaurant {n}") for n in state["restaurants"]] + [resume],
                 restartable=restartable,
             )
+        # The pending booking question stays answerable while browsing.
         return _question(
             "browse",
-            "Ask about any dish, or go back to booking.",
-            [resume],
+            f"{_question_for_state(base)['text']} Or ask about another dish.",
+            _booking_choices(base) + [resume],
             restartable=restartable,
         )
 
@@ -173,6 +174,12 @@ def _question_for_state(state: dict) -> dict:
         [_choice(c.lower(), c, f"{c} cuisine") for c in CUISINES],
         restartable=False,
     )
+
+
+def _booking_choices(state: dict) -> list[dict]:
+    """The answers to the booking question itself, without the extra buttons."""
+    extras = ("speciality_all", "restart")
+    return [c for c in _question_for_state(state)["choices"] if c["key"] not in extras]
 
 
 def _dish_names() -> list[str]:
@@ -251,6 +258,9 @@ OTHER_REPLY = (
     "I can only help with restaurant bookings here. "
     "Pick one of the options below, or tell me which one you want."
 )
+
+
+NO_RESERVATIONS = "Reservations are unavailable right now, so let's start over."
 
 
 def step(state: dict, choice: str | None) -> dict:
@@ -345,8 +355,12 @@ def step(state: dict, choice: str | None) -> dict:
                 "state": {"asking": "date", "cuisine": state["dish_cuisine"], "restaurant": choice} if CAN_RESERVE else dict(START),
                 "tools": [_run("get_restaurant_details", restaurant_name=choice)],
                 "reply": f"Here are the details for {choice}.",
-                "notice": None,
+                "notice": None if CAN_RESERVE else NO_RESERVATIONS,
             }
+        # They answered the pending booking question without pressing "Continue booking".
+        base = _base(state)
+        if any(c["key"] == choice for c in _booking_choices(base)):
+            return step(base, choice)
         return stay
 
     if asking == "cuisine":
@@ -365,7 +379,7 @@ def step(state: dict, choice: str | None) -> dict:
             "state": {**state, "asking": "date", "restaurant": choice} if CAN_RESERVE else dict(START),
             "tools": [_run("get_restaurant_details", restaurant_name=choice)],
             "reply": f"Here are the details for {choice}.",
-            "notice": None,
+            "notice": None if CAN_RESERVE else NO_RESERVATIONS,
         }
 
     if asking == "date":
